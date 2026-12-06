@@ -87,6 +87,7 @@
       font-weight: bold;
     }
 
+    #summary-table td:nth-child(3) { text-align: right; }
   </style>
 </head>
 <body>
@@ -95,6 +96,9 @@
   <p>2026.6.6更新。</p>
   <a class="button-main" href="syoyu.html">▶ 26-27 指名馬一覧</a>
   <hr>
+
+  <h2>【2026-27シーズン成績】</h2>
+  <div id="summary-table">読み込み中...</div>
 
   <h2>【通算成績】</h2>
   <div id="csv-kako">読み込み中...</div>
@@ -191,6 +195,105 @@
     loadCSV("csv-kako", "https://docs.google.com/spreadsheets/d/e/2PACX-1vSaLvOcmHtlpogDiYQtvcGQD15vhTxms_YVyBK2nFs7JKBYhVVOqdyD8bEG9TfGaoB_ROitY7CnOP_h/pub?gid=0&single=true&output=csv");
     loadCSV("csv-2023", "https://docs.google.com/spreadsheets/d/e/2PACX-1vSaLvOcmHtlpogDiYQtvcGQD15vhTxms_YVyBK2nFs7JKBYhVVOqdyD8bEG9TfGaoB_ROitY7CnOP_h/pub?gid=1242511078&single=true&output=csv");
   </script>
+<script>
+async function loadSummaryCSV(url, targetId) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('CSV load failed');
+  const text = await res.text();
+
+  const parseCSV = (csv) => {
+    const rows = [];
+    let row = [], field = '', inQuotes = false;
+    for (let i = 0; i < csv.length; i++) {
+      const char = csv[i];
+      const next = csv[i + 1];
+
+      if (char === '"') {
+        if (inQuotes && next === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char === ',' && !inQuotes) {
+        row.push(field.trim());
+        field = '';
+      } else if ((char === '\n' || char === '\r') && !inQuotes) {
+        if (field !== '' || row.length > 0) {
+          row.push(field.trim());
+          rows.push(row);
+          row = [];
+          field = '';
+        }
+        if (char === '\r' && next === '\n') i++;
+      } else {
+        field += char;
+      }
+    }
+    if (field !== '' || row.length > 0) {
+      row.push(field.trim());
+      rows.push(row);
+    }
+    return rows;
+  };
+
+  const rows = parseCSV(text);
+  const headers = rows[0] || [];
+  const data = rows.slice(1).filter(row => row.some(cell => cell !== ''));
+
+  const normalize = (value) => String(value || '').replace(/\s/g, '').toLowerCase();
+  const findIndex = (...patterns) => headers.findIndex(header => {
+    const h = normalize(header);
+    return patterns.some(pattern => pattern.test(h));
+  });
+
+  const nameIdx = findIndex(/名前/, /指名者/, /メンバー/, /所属/);
+  const pointIdx = findIndex(/ポイント合計/, /合計ポイント/, /総ポイント/, /合計/, /point/, /pt/);
+  const firstIdx = findIndex(/1着/, /１着/, /一着/);
+  const secondIdx = findIndex(/2着/, /２着/, /二着/);
+  const thirdIdx = findIndex(/3着/, /３着/, /三着/);
+  const otherIdx = findIndex(/着外/, /4着/, /４着/, /以下/);
+  const startsIdx = findIndex(/出走数/, /出走/);
+  const winRateIdx = findIndex(/勝率/);
+
+  const getCell = (row, idx, fallback = '') => idx >= 0 ? (row[idx] || fallback) : fallback;
+  const getNumber = (value) => parseInt(String(value || '').replace(/[^\d-]/g, '')) || 0;
+  const pointSortIdx = pointIdx >= 0 ? pointIdx : headers.length - 1;
+
+  data.sort((a, b) => getNumber(getCell(b, pointSortIdx)) - getNumber(getCell(a, pointSortIdx)));
+
+  const table = document.createElement('table');
+  const heading = table.createTHead().insertRow();
+  for (const label of ['順位', '名前', 'ポイント合計', '成績', '出走数', '勝率']) {
+    const cell = document.createElement('th');
+    cell.textContent = label;
+    heading.appendChild(cell);
+  }
+  const body = table.createTBody();
+  data.forEach((row, i) => {
+    const record = [
+      getCell(row, firstIdx, '0'),
+      getCell(row, secondIdx, '0'),
+      getCell(row, thirdIdx, '0'),
+      getCell(row, otherIdx, '0')
+    ].map(v => getNumber(v)).join('-');
+
+    const tr = body.insertRow();
+    for (const value of [i + 1, getCell(row, nameIdx), getCell(row, pointSortIdx), record, getCell(row, startsIdx), getCell(row, winRateIdx)]) {
+      tr.insertCell().textContent = value;
+    }
+  });
+  document.getElementById(targetId).replaceChildren(table);
+}
+
+// 成績表
+loadSummaryCSV(
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vSaLvOcmHtlpogDiYQtvcGQD15vhTxms_YVyBK2nFs7JKBYhVVOqdyD8bEG9TfGaoB_ROitY7CnOP_h/pub?gid=168257426&single=true&output=csv',
+  'summary-table'
+).catch(() => {
+  document.getElementById('summary-table').textContent = '成績を読み込めませんでした。';
+});
+</script>
   </div>
 </body>
 </html>
