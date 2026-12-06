@@ -103,7 +103,7 @@
   <h2>【通算成績】</h2>
   <div id="csv-kako">読み込み中...</div>
 
-  <h2>【2024-25シーズン成績】</h2>
+  <h2>【2025-26シーズン成績】</h2>
   <div id="csv-2023">読み込み中...</div>
 
   <div class="link-buttons">
@@ -264,7 +264,7 @@ async function loadSummaryCSV(url, targetId) {
 
   const table = document.createElement('table');
   const heading = table.createTHead().insertRow();
-  for (const label of ['順位', '名前', 'ポイント合計', '成績', '出走数', '勝率']) {
+  for (const label of ['順位', '名前', 'ポイント', '成績', '出走数', '勝率']) {
     const cell = document.createElement('th');
     cell.textContent = label;
     heading.appendChild(cell);
